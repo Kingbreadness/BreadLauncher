@@ -3640,6 +3640,12 @@ namespace BreadLauncher
                 }
                 menu.Items.Add(scaleItem);
             }
+            // ★2026-12-09：用户要求 ——「有时候图标不更新」，右键文件夹时也要能清缓存。
+            //   根因：磁盘缓存的文件名 = MD5(版本|Key|尺寸|图标来源)，**不看图片内容** →
+            //   应用自己换了图标（路径没变）时，旧 PNG 会一直被命中，看着就是「图标不更新」。
+            //   ★清的是**全面板**的缓存（和设置菜单里那条是同一个 ClearIcons），文字里写清楚，
+            //   别让人以为只清了这一个文件夹。
+            menu.Items.Add("清除图标缓存（重取全部图标）", null, delegate { ClearIcons(); });
             menu.Items.Add("左移一位", null, delegate { MoveGroup(g, -1); });
             menu.Items.Add("右移一位", null, delegate { MoveGroup(g, 1); });
             menu.Items.Add("删除分组", null, delegate { DeleteGroup(g); });   // 里面自带确认框
@@ -3891,7 +3897,7 @@ namespace BreadLauncher
             try
             {
                 MessageBox.Show(this,
-                    "BreadLauncher 1.35\n\n" +
+                    "BreadLauncher 1.36\n\n" +
                     "仿 Windows 11 开始菜单的便携启动面板。\n" +
                     "分组就是「大文件夹」：不用点进去，点里面的小图标直接启动。\n" +
                     "应用列表来自系统 shell:AppsFolder（含商店应用）。\n" +

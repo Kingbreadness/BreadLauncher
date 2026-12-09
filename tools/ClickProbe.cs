@@ -1723,6 +1723,61 @@ namespace BreadLauncher
                     for (int i = 0; i < pmNo.Items.Count; i++) noTexts += pmNo.Items[i].Text + " | ";
                     Check(noTexts.IndexOf("添加应用") >= 0 && noTexts.IndexOf("从「") < 0 && noTexts.IndexOf("复制显示名") < 0,
                         "点文件夹背景（没点中图标）时：文件夹操作照样有、应用专属项不出现（" + noTexts + "）");
+                    // ★★2026-12-09：用户要求「右键文件夹的菜单里也要有清除图标缓存」（图标不更新）。
+                    //   两条断言：① 两种菜单里都得有这一项；② 点下去**真的**把磁盘 PNG 删掉
+                    //   （不是只重画一次）—— 这是「改了交互必须加断言」那条规矩的落地。
+                    Check(ptexts.IndexOf("清除图标缓存") >= 0 && noTexts.IndexOf("清除图标缓存") >= 0,
+                        "右键菜单里有「清除图标缓存」（点中应用 / 点文件夹背景两种都有；实测：应用菜单"
+                        + (ptexts.IndexOf("清除图标缓存") >= 0 ? "有" : "没有") + "、文件夹菜单"
+                        + (noTexts.IndexOf("清除图标缓存") >= 0 ? "有" : "没有") + "）");
+                    try
+                    {
+                        // 前提：得有一个**磁盘上真有 PNG** 的条目（随手拿第一条可能本来就取不到图）
+                        IconService cSvc = (IconService)typeof(MainForm).GetField("_icons", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(f);
+                        MethodInfo cFileName = typeof(IconService).GetMethod("FileName", BindingFlags.NonPublic | BindingFlags.Static);
+                        string cIconDir = (string)typeof(IconService).GetField("_iconDir", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(cSvc);
+                        List<AppEntry> cAll = (List<AppEntry>)Field(f, "_all");
+                        AppEntry cTarget = null;
+                        string cPng = null;
+                        for (int ci2 = 0; ci2 < cAll.Count; ci2++)
+                        {
+                            Bitmap cGot = null;
+                            try { cGot = cSvc.Get(cAll[ci2], 32); }
+                            catch (Exception) { }
+                            if (cGot == null) continue;
+                            string p3 = Path.Combine(cIconDir, (string)cFileName.Invoke(null, new object[] { cAll[ci2], 32 }));
+                            if (File.Exists(p3) == false) continue;
+                            cTarget = cAll[ci2]; cPng = p3;
+                            break;
+                        }
+                        if (cTarget == null)
+                        {
+                            Say("（跳过：没有「磁盘上真有缓存 PNG」的条目，测不了清缓存真删文件）");
+                            NoteSkip("变体：清图标缓存，没有带磁盘缓存的条目");
+                        }
+                        else
+                        {
+                            ContextMenuStrip cMenu = f.BuildTileMenu(gv, null);
+                            ToolStripItem cItem = null;
+                            for (int ci3 = 0; ci3 < cMenu.Items.Count; ci3++)
+                                if (cMenu.Items[ci3].Text != null && cMenu.Items[ci3].Text.IndexOf("清除图标缓存") >= 0) { cItem = cMenu.Items[ci3]; break; }
+                            Check(cItem != null && cItem.Enabled,
+                                "「清除图标缓存」这一项能点（Enabled=" + (cItem == null ? "项不存在" : cItem.Enabled.ToString()) + "）");
+                            if (cItem != null)
+                            {
+                                cItem.PerformClick();          // 走用户真正走的那条路（ClearIcons）
+                                bool gone = File.Exists(cPng) == false;
+                                Check(gone,
+                                    "点「清除图标缓存」真的把磁盘上那张 PNG 删掉了（" + Path.GetFileName(cPng)
+                                    + (gone ? " 已不在" : " 还在 ❌ = 只是重画了一下，缓存没清") + "）");
+                                Bitmap again2 = cSvc.Get(cTarget, 32);      // 恢复：后面的断言还要用这份缓存
+                                Check(again2 != null && File.Exists(cPng),
+                                    "清完再取一次，PNG 被重新写回来了（" + (File.Exists(cPng) ? "有" : "没有 ❌") + "）—— 清缓存之后应该能自愈");
+                            }
+                            cMenu.Dispose();
+                        }
+                    }
+                    catch (Exception exClr) { Check(false, "清图标缓存断言异常：" + exClr.Message); }
                     pmNo.Dispose();
                     pm.Dispose();
 
